@@ -344,7 +344,17 @@ module GemTypes
       deps = dep_sigs(config, sig)
       dep_dirs = deps.filter_map { |k, v| v if k == :s }
       libraries = (libraries + deps.filter_map { |k, v| v if k == :l } + dep_dirs.flat_map { |d| manifest_libraries(d) }).uniq
-      dep_dirs.each_with_index { |d, i| File.symlink(d, File.join(dir, "dep#{i}")) }
+      # A manifest's stdlib library that the collection also has as a gem
+      # (logger): `rbs collection` loads the gem's RBS only.
+      libraries -= dep_dirs.map { |d| File.basename(File.dirname(d)) }
+      # Like `rbs collection`, skip entries starting with "_" (_test/).
+      # Copies, not symlinks: Steep does not descend into a symlinked
+      # directory (minitest's minitest/test.rbs went missing).
+      dep_dirs.each_with_index do |d, i|
+        copy = File.join(dir, "dep#{i}")
+        FileUtils.mkdir_p(copy)
+        Dir.children(d).reject { _1.start_with?("_") }.each { |c| FileUtils.cp_r(File.join(d, c), copy) }
+      end
       File.write(File.join(dir, "Steepfile"), <<~RUBY)
         D = Steep::Diagnostic
         target :lib do
@@ -376,6 +386,9 @@ module GemTypes
       # Errors in the signatures themselves (unknown type names, duplicate
       # declarations, ...) and Steep's own failures: always fatal.
       sig_errs = parsed.select { |d| d[:group] == "RBS" }
+      # Errors inside a dependency's RBS (railties' Minitest references when
+      # minitest is not in the bundle) are not this RBS's: report, not fatal.
+      dep_errs, sig_errs = sig_errs.partition { |d| d[:file].match?(%r{\Adep\d+/}) }
       broken = parsed.select { |d| d[:group] == "Ruby" && STEEP_BROKEN.include?(d[:kind]) }
       defs = DefIndex.new(config.lib_paths).to_a
       rbs = RbsReader.read_files(files, include_private: true)
@@ -421,6 +434,10 @@ module GemTypes
           f = copies[d[:file]] || d[:file]
           puts "  #{f}:#{d[:line]}: RBS::#{d[:kind]}: #{d[:msg][0, 200]}"
         end
+      end
+      unless dep_errs.empty?
+        puts "Errors in dependencies' RBS (not fatal; types from there may be missing) (#{dep_errs.size}):"
+        dep_errs.uniq.first(10).each { |d| puts "  #{d[:file]}:#{d[:line]}: RBS::#{d[:kind]}: #{d[:msg][0, 160]}" }
       end
       unless broken.empty?
         puts "STEEP COULD NOT CHECK PART OF THE CODE (#{broken.size}):"
@@ -975,6 +992,25 @@ end
       meta = File.join(own, "_test", "metadata.yaml")
       extra = File.exist?(meta) ? Array((YAML.safe_load_file(meta) || {})["additional_gems"]) : []
       deps = spec.runtime_dependencies + (extra.map(&:to_s) - spec.runtime_dependencies.map(&:name)).map { |n| Gem::Dependency.new(n) }
+      # And theirs, as installed in gemhome: `rbs collection` loads every
+      # gem in the lockfile, so railties' RBS finds ActiveSupport and Thor
+      # (factory_bot_rails' Steep run had 31 UnknownTypeName without them).
+      gemhome = File.join(File.dirname(config.out), "gemhome")
+      seen = deps.to_h { [_1.name, true] }
+      queue = deps.dup
+      until queue.empty?
+        d = queue.shift
+        installed = Dir[File.join(gemhome, "specifications", "#{d.name}-[0-9]*.gemspec")]
+                    .filter_map { Gem::Specification.load(_1) }.select { _1.name == d.name }
+                    .max_by(&:version) or next
+        installed.runtime_dependencies.each do |t|
+          next if seen[t.name]
+
+          seen[t.name] = true
+          deps << t
+          queue << t
+        end
+      end
       deps.filter_map do |dep|
         versions = Dir[File.join(gems_dir, dep.name, "*")].select { |d| File.directory?(d) && File.basename(d).match?(/\A\d/) }
         # A default gem typed in rbs's stdlib (net-http, uri, ...), as
