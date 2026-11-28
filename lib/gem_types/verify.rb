@@ -552,7 +552,7 @@ module GemTypes
       err[/@ (\S+?):(\d+)/] or return ""
       file = Regexp.last_match(1)
       line = Regexp.last_match(2).to_i
-      lines = File.readlines(file) rescue []
+      lines = (File.readlines(file, encoding: "UTF-8").map(&:scrub) rescue [])
       text = lines[line - 1].to_s.strip
       return " (test double: #{text[0, 80]})" if text.match?(DOUBLE_RE)
 
