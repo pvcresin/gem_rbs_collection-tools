@@ -17,3 +17,6 @@ class Reopen
   def initialize: (String x) -> void
   def get: () -> bot
 end
+module MF
+  def self?.guess: (Integer x) -> Integer
+end

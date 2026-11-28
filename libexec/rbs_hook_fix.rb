@@ -199,9 +199,12 @@ if defined?(RBS::Test::Hook)
       # MiniPortile in version.rb, then initialize in mini_portile.rb):
       # rbs/test hooked it at that first end, and the later def replaced
       # the hook. Watch it from now on so later definitions are hooked.
+      # Classes only: a module's `module_function :m` right after `def m`
+      # would copy a fresh hook wrapper to the singleton, which then calls
+      # a private alias on the module (CFPropertyList.guess).
       unless (o.singleton_class? rescue true)
         n = mod_name.(o)
-        watch.(o) if target.(n) && declared.(n)
+        watch.(o) if o.is_a?(Class) && target.(n) && declared.(n)
         next
       end
 
