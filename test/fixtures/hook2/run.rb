@@ -6,3 +6,5 @@ require "lib2"
 p Gen.new.size
 p Reopen.new(1).get
 p MF.guess(1)
+require "mf3"
+p MF3.guess(1)

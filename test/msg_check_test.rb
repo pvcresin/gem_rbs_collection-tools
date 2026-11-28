@@ -240,3 +240,22 @@ class TestCountsFormatsTest < Minitest::Test
     assert_equal [13, 2], c.("  2 failed, 11 succeeded in 0.01 seconds")
   end
 end
+
+class RawBlockAliasTest < Minitest::Test
+  def test_aliases_of_block_keeping_methods
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "a.rb"), <<~RUBY)
+        module Zq
+          module DSL
+            def append(name, &blk)
+              chain << [name, blk]
+            end
+            alias use append
+            alias_method :add, :append
+          end
+        end
+      RUBY
+      assert_equal %w[Zq::DSL#append Zq::DSL#use Zq::DSL#add], GemTypes::DefIndex.new([dir]).raw_block_keys
+    end
+  end
+end

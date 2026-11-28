@@ -87,11 +87,14 @@ class HookTest < Minitest::Test
       FileUtils.cp(Dir[File.join(fix, "*.rb")], dir)
       FileUtils.mkdir_p(File.join(dir, "sig"))
       FileUtils.cp(File.join(fix, "lib.rbs"), File.join(dir, "sig"))
-      out, = Open3.capture2e(File.join(ROOT, "exe", "gem-types"), "check", "-s", File.join(dir, "sig"), "-t", "Reg::Types,Cache,Gen,Reopen,MF",
-                      "-o", File.join(dir, "out"), "--", "ruby", "run.rb", chdir: dir)
+      out, = Open3.capture2e(File.join(ROOT, "exe", "gem-types"), "check", "-s", File.join(dir, "sig"), "-t", "Reg::Types,Cache,Gen,Reopen,MF,MF3",
+                      "-o", File.join(dir, "out"), "--", "ruby", "-r./mf3_version", "run.rb", chdir: dir)
       errors = File.read(File.join(dir, "out.errors.tsv"))
       refute_match(/guess__with__RBS_TEST/, out, "a module_function method must not be re-hooked")
-      %w[Reg::Types.pub Reg::Types.lazy? Cache.load Cache#version Reg::Types.secret Gen#size Reopen#initialize Reopen#get].each do |key|
+      # MF3 exists before the hook loads (DRb): it is watched, and its
+      # `module_function :guess` must still give a working, checked MF3.guess.
+      refute_match(/NoMethodError/, out)
+      %w[Reg::Types.pub Reg::Types.lazy? Cache.load Cache#version Reg::Types.secret Gen#size Reopen#initialize Reopen#get MF3.guess].each do |key|
         assert_includes errors, "[#{key}]"
       end
     end

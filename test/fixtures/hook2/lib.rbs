@@ -20,3 +20,6 @@ end
 module MF
   def self?.guess: (Integer x) -> Integer
 end
+module MF3
+  def self?.guess: (Integer x) -> String
+end

@@ -237,6 +237,27 @@ if defined?(RBS::Test::Hook)
             install.(klass)
           end
         end
+        # A watched module (an exact target such as DRb, whose first body
+        # ends in version.rb): `def m` is hooked at once, so a later
+        # `module_function :m` copies the hook wrapper to the singleton,
+        # where its `m__without__...` alias does not exist (NoMethodError).
+        # Copy the original method instead; singleton_method_added then
+        # hooks the singleton side properly.
+        unless klass.is_a?(Class)
+          define_method(:module_function) do |*names|
+            result = super(*names)
+            if equal?(klass)
+              names.flatten.each do |name|
+                punct = name.to_s[/[?!=]\z/].to_s
+                base = name.to_s.delete_suffix(punct)
+                re = /\A#{Regexp.escape(base)}__without__\w+#{Regexp.escape(punct)}\z/
+                orig = (private_instance_methods(false) + instance_methods(false)).find { |m| re.match?(m.to_s) }
+                singleton_class.send(:define_method, name.to_sym, instance_method(orig)) if orig
+              end
+            end
+            result
+          end
+        end
       end
       klass.singleton_class.prepend(watcher)
     end

@@ -477,6 +477,17 @@ module GemTypes
     # One statement of a class body. Returns the names of the methods it
     # defines (for `private memoize def x` and the like).
     def statement(st, ns, singleton, file, section)
+      # `alias use append` / `alias_method :use, :append`: the alias keeps
+      # the block the same way (temple's EngineDSL#use; raw_block_keys).
+      if st.is_a?(Prism::AliasMethodNode) && !ns.empty? &&
+         st.new_name.is_a?(Prism::SymbolNode) && st.old_name.is_a?(Prism::SymbolNode)
+        @delegates["#{ns.join('::')}#{singleton ? '.' : '#'}#{st.new_name.unescaped}"] = st.old_name.unescaped
+      elsif st.is_a?(Prism::CallNode) && st.receiver.nil? && st.name == :alias_method && !ns.empty?
+        a, b = st.arguments&.arguments
+        if a.respond_to?(:unescaped) && b.respond_to?(:unescaped)
+          @delegates["#{ns.join('::')}#{singleton ? '.' : '#'}#{a.unescaped}"] = b.unescaped
+        end
+      end
       if st.is_a?(Prism::CallNode) && st.receiver.nil?
         args = st.arguments&.arguments || []
         if VISIBILITY.include?(st.name)

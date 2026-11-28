@@ -460,6 +460,12 @@ directories may fail today's RuboCop once the gem gets a `.rubocop.yml`:
 - Branch deletion on the fork is refused here (git push --delete gets
   HTTP 403): ask the user to delete merged branches (the PR page's
   "Delete branch" button, or the fork's Branches page).
+- The worktree's gems/<gem>/ is untracked until ship commits it, so git
+  cannot restore it. Do not edit it with `ruby -i -pe` (an exception
+  mid-file leaves the file truncated, as temple.rbs once was); use a
+  script that reads the whole file and writes it back, and copy gems/<gem>
+  aside before scripted edits. A reviewer's copy (W/review/sig) is the
+  last resort.
 - To fix a PR, add a commit and push normally: force pushes are refused
   by the permission classifier here. If the fix makes the PR body wrong,
   have the PR session replace that paragraph (send it as plain ASCII or
