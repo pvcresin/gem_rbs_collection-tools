@@ -204,3 +204,27 @@ class DoubleHintTest < Minitest::Test
     end
   end
 end
+
+class DetectAndFixTest < Minitest::Test
+  DETECT = File.expand_path("../libexec/detect_test_cmd.rb", __dir__)
+
+  def test_runner_frameworks
+    Dir.mktmpdir do |dir|
+      repo = File.join(dir, "repo")
+      FileUtils.mkdir_p(File.join(repo, "tests"))
+      File.write(File.join(dir, "Gemfile"), %(gem "shindo" # development\n))
+      assert_equal "bundle exec shindo tests", IO.popen([RbConfig.ruby, DETECT, repo, File.join(dir, "Gemfile")], &:read).strip
+      FileUtils.mkdir_p(File.join(repo, "test"))
+      File.write(File.join(dir, "Gemfile"), %(gem "sus"\n))
+      assert_equal "bundle exec sus", IO.popen([RbConfig.ruby, DETECT, repo, File.join(dir, "Gemfile")], &:read).strip
+      File.write(File.join(dir, "Gemfile"), %(gem "probatio", "~> 1.6"\n))
+      assert_equal "bundle exec proba", IO.popen([RbConfig.ruby, DETECT, repo, File.join(dir, "Gemfile")], &:read).strip
+    end
+  end
+
+  def test_mocha1_fix
+    b = GemTypes::Batch.new([], base: "/tmp")
+    fix = b.send(:next_fix, "spec_helper.rb:46: undefined method `prevent' for class Mocha::Configuration (NoMethodError)", {}, "x", [])
+    assert_equal ["mocha1", "mocha", "~> 1.0"], [fix[:name], fix[:gem], fix[:req]]
+  end
+end

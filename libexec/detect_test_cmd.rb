@@ -14,6 +14,19 @@ rake_task = ->(t) { rake.match?(/task\s*[(:]?\s*:?["']?#{t}\b/) }
 each_file = ->(files) { "for t in #{files.sort.map(&:shellescape).join(' ')}; do bundle exec ruby -Ilib -Itest \"$t\"; done" }
 
 cmds = []
+# Frameworks with their own runner, named by the test dependencies:
+# sus (http-accept, the socketry gems), probatio (et-orbi, fugit) and
+# shindo with its tests/ directory (formatador, fog).
+if has.("sus") && (repo / "test").directory?
+  puts "bundle exec sus"
+  exit
+elsif has.("probatio") && (repo / "test").directory?
+  puts "bundle exec proba"
+  exit
+elsif has.("shindo") && (repo / "tests").directory?
+  puts "bundle exec shindo tests"
+  exit
+end
 if (repo / "spec").directory?
   rspec = has.("rspec") || has.("rspec-core") || (repo / ".rspec").file?
   helpers = Dir.chdir(repo) { Dir["spec/{spec_helper,helper}.rb"] }.map { (repo / _1).read.scrub }.join("\n")

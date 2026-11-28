@@ -250,6 +250,8 @@ module GemTypes
       end
       # minitest 6 removed the expectations on Object (obj.must_equal ...).
       cands << { name: "minitest5", gem: "minitest", req: "~> 5.0" } if text.match?(/undefined method [`'](must|wont)_\w+'/)
+      # mocha 2 removed Mocha::Configuration.prevent/allow (claide's spec_helper).
+      cands << { name: "mocha1", gem: "mocha", req: "~> 1.0" } if text.match?(/undefined method [`'](prevent|allow|warn_when)' for (class |module )?Mocha::Configuration/)
       in_gemfile = ->(g) { gemfile.match?(/^\s*gem\s+["']#{Regexp.escape(g)}["']/) }
       add = ->(g) { cands << { name: "gem-#{g}", gem: g } unless in_gemfile.(g) || cands.any? { _1[:gem] == g } }
       text.scan(/cannot load such file -- ([\w\-\/]+)/).flatten.uniq.each do |f|
