@@ -287,6 +287,12 @@ itself must validate with its dependencies.
 - Put the RBS under the gem that ships the code: database_cleaner only
   requires the adapter, the API is in database_cleaner-core
   (gems/database_cleaner-core). Check the package's lib/, not the repo.
+- Two gems of one batch where one depends on the other (sprockets-rails
+  on sprockets): ship the dependency first. The dependent one leaves the
+  dependency's objects untyped (its workflow notes say so) and is shipped
+  after that PR merges: move its worktree onto the new main, replace the
+  untyped spots with the real types, rerun bin/test, verify, live and a
+  review. Its gemspec dependency loads the RBS; no metadata.yaml entry.
 - A gem whose upstream repository keeps RBS in sig/ (left out of the
   package), or whose monorepo does for most gems (aws-sdk-ruby: 434 of
   443): the signatures belong upstream; #1195 (aws-sigv4) and #1249
@@ -451,6 +457,9 @@ directories may fail today's RuboCop once the gem gets a `.rubocop.yml`:
   `ruby/gem_rbs_collection`. One branch per gem (`add-<gem>`), one commit.
   The commit message is the PR description: what is covered, what is left
   out, in English.
+- Branch deletion on the fork is refused here (git push --delete gets
+  HTTP 403): ask the user to delete merged branches (the PR page's
+  "Delete branch" button, or the fork's Branches page).
 - To fix a PR, add a commit and push normally: force pushes are refused
   by the permission classifier here. If the fix makes the PR body wrong,
   have the PR session replace that paragraph (send it as plain ASCII or

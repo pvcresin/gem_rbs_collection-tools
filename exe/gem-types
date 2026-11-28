@@ -232,7 +232,7 @@ when "verify"
       only.first(30).each { |n, m, why| puts "    #{n[0, 110]}", "      #{m[0, 110]}#{why ? "  => #{why}" : ''}" }
     end
   end
-  r[:errors].first(20).each { |e| puts "  #{e[0, 220]}" }
+  r[:errors].first(20).each { |e| puts "  #{e[0, 220]}#{GemTypes::Verify.double_hint(e)}" }
   puts "  errors: #{r[:errors_file]}" unless r[:errors].empty?
   if r[:uncalled] && !incomplete.empty?
     puts "", "== declared methods the test suite never called", "  (not listed: the checked run is incomplete)"

@@ -181,3 +181,26 @@ class UpstreamRbsTest < Minitest::Test
     end
   end
 end
+
+class DoubleHintTest < Minitest::Test
+  def test_errors_from_stubbed_methods_are_marked
+    Dir.mktmpdir do |dir|
+      t = File.join(dir, "t_test.rb")
+      File.write(t, "def test_x\n  Foo.stub(:win?, true) do\n    Foo.win?\n  end\n  Foo.other\nend\n")
+      err = "1x\t[Foo.win?] ReturnTypeError: expected `::Integer?` but returns `true`\t@ #{t}:3:in `block'"
+      assert_match(/test double: the test file stubs win\?/, GemTypes::Verify.double_hint(err))
+      other = "1x\t[Foo.other] ReturnTypeError: expected `::Integer` but returns `nil`\t@ #{t}:5:in `test_x'"
+      assert_equal "", GemTypes::Verify.double_hint(other)
+    end
+  end
+
+  def test_code_spans_are_not_claims
+    Dir.mktmpdir do |dir|
+      sig = File.join(dir, "gems", "zz", "1.2")
+      FileUtils.mkdir_p(sig)
+      File.write(File.join(sig, "zz.rbs"), "module Zz\n  def self.get: () -> String\nend\n")
+      text = "Add RBS for zz 1.2\n\nThe tests stub it (`Zz.stub(:get, 1)`); Zz.get is declared.\n\n## Verification\n\n## References\n"
+      assert_empty GemTypes::MsgCheck.run(text, sig: sig, gem: "zz")
+    end
+  end
+end

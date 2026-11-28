@@ -391,9 +391,9 @@ public :workflow_args
 
 # Notes for the author about the other gems of this batch: a runtime
 # dependency that has no RBS in the collection yet gets its RBS in a
-# separate PR, so this one must not name its types (each PR passes CI
-# alone: typhoeus must not refer to Ethon, google-cloud-core not to
-# Google::Cloud::Env).
+# separate PR, so this one must not name its types yet (each PR passes CI
+# alone). Ship it after that PR merges, then replace the untyped spots
+# with the dependency's types (sprockets-rails after sprockets).
 def sibling_notes(r, results)
   pkg = Dir[File.join(r.workdir, "#{r.gem}-*.gem")].first or return nil
   require "rubygems/package"
@@ -403,7 +403,8 @@ def sibling_notes(r, results)
   return nil if sib.empty?
 
   "#{sib.join(", ")} #{sib.size == 1 ? "has" : "have"} no RBS in the collection yet (a separate PR in this batch): " \
-    "do not refer to #{sib.size == 1 ? "its" : "their"} types; use untyped or an interface where such an object leaks out."
+    "do not refer to #{sib.size == 1 ? "its" : "their"} types yet; use untyped where such an object leaks out and list those spots in left_out, " \
+    "so they can be switched to the real types once that PR merges (this PR is shipped after it)."
 rescue StandardError
   nil
 end

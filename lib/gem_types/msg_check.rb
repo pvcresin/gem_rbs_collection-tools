@@ -56,6 +56,9 @@ module GemTypes
       owners = rbs.methods.keys.map { GemTypes.split_key(_1).first } | Array(rbs.classes).map { _1.is_a?(Array) ? _1.first : _1 }.map(&:to_s)
       tops = owners.map { _1.sub(/\A::/, "").split("::").first }.to_set
       prose = text.sub(/^## References.*/m, "").gsub(%r{https?://\S+}, "")
+      # Code examples in backticks (`MiniPortile.stub(:mswin?, true)`) are
+      # not claims about the API.
+      prose = prose.gsub(/`[^`]*[( =][^`]*`/m, "")
       out = []
       # foo? / foo! / foo= (not in code spans with spaces, not ?: or !=)
       prose.scan(/(?<![\w:.#@$])([a-z_][a-z0-9_]*[?!=])(?=[\s,.;:)\]`]|\z)/).flatten.uniq.each do |n|

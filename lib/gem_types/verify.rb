@@ -542,6 +542,28 @@ module GemTypes
       [/parameters|arity/i, "Method#parameters/arity of a wrapped method"]
     ].freeze
 
+    # " (test double: <line>)" when the test line an error points at stubs or
+    # mocks (MiniPortile.stub(:mswin?, true), Mocha's stubs/expects, RSpec
+    # doubles): the rbs_hook_fix hooks a stubbed method again, so its
+    # stubbed value is checked. Such errors are test scaffolding.
+    DOUBLE_RE = /\.stubs?\(|\bstub\(|\.expects\(|\bmock\(|\bdouble\(|instance_double|allow\(|receive\(/
+
+    def double_hint(err)
+      err[/@ (\S+?):(\d+)/] or return ""
+      file = Regexp.last_match(1)
+      line = Regexp.last_match(2).to_i
+      lines = File.readlines(file) rescue []
+      text = lines[line - 1].to_s.strip
+      return " (test double: #{text[0, 80]})" if text.match?(DOUBLE_RE)
+
+      # The call usually sits inside the stub's block: look for a stub of
+      # the method the error is about anywhere in that test file.
+      m = err[/\[[^\]]*?[#.]([^\]#.]+)\]/, 1] or return ""
+      re = /(?:stubs?|expects|receive|allow_any_instance_of\(\w+\)\.to receive)\(\s*:#{Regexp.escape(m)}(?![\w?!=])/
+      stubbed = lines.find { _1.match?(re) }
+      stubbed ? " (test double: the test file stubs #{m}: #{stubbed.strip[0, 60]})" : ""
+    end
+
     # Tests that fail only in the checked log, with a guess at the cause.
     def checked_only_failures(plain_log, checked_log)
       plain = failed_tests(File.read(plain_log, encoding: "UTF-8"))

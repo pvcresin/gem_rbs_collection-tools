@@ -67,7 +67,11 @@ module GemTypes
 
         head = sh(wt, "git", "rev-parse", "HEAD").first.strip
         remote = sh(wt, "git", "ls-remote", "origin", "refs/heads/#{branch}").first.split.first
-        remote == head || "origin/#{branch} is #{remote.inspect}, HEAD is #{head}"
+        next "origin/#{branch} is #{remote.inspect}, HEAD is #{head}" unless remote == head
+
+        base = sh(wt, "git", "rev-parse", "--short", "HEAD~1").first.strip
+        out.puts "      #{branch} #{head[0, 8]} (one commit on #{base})"
+        true
       end
     end
 
