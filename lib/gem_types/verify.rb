@@ -930,6 +930,23 @@ module GemTypes
       log.scan(/(\d+) (?:runs|tests), \d+ assertions, (\d+) failures, (\d+) errors/) do
         total += $1.to_i; failed += $2.to_i + $3.to_i; unit ||= "runs"
       end
+# bacon: "149 specifications (184 requirements), 0 failures, 23 errors"
+log.scan(/(\d+) specifications \(\d+ requirements\), (\d+) failures, (\d+) errors/) do
+  total += $1.to_i; failed += $2.to_i + $3.to_i; unit ||= "specifications"
+end
+# probatio: "269 tests, 411 assertions, 3 failures, 0 pending, 3 files."
+log.scan(/(\d+) tests, \d+ assertions, (\d+) failures, \d+ pending/) { total += $1.to_i; failed += $2.to_i; unit ||= "tests" }
+# sus: "86 passed out of 86 total" / "80 passed 6 failed out of 86 total"
+log.scan(/(\d+) passed(?: (\d+) failed)? out of (\d+) total/) do
+  total += $3.to_i; failed += $3.to_i - $1.to_i; unit ||= "tests"
+end
+# shindo: "13 succeeded in 0.005 seconds", "2 failed, 11 succeeded"
+log.scan(/^.*?(\d+) succeeded.*$/) do
+  line = Regexp.last_match(0).gsub(/\e\[[\d;]*m/, "")
+  ok = line[/(\d+) succeeded/, 1].to_i
+  bad = line.scan(/(\d+) (?:failed|errored)/).flatten.sum(&:to_i)
+  total += ok + bad; failed += bad; unit ||= "tests"
+end
       # RSpec: "0 examples, 0 failures, 1 error occurred outside of examples"
       # (a spec file that does not load): failures, though no example failed.
       outside = 0

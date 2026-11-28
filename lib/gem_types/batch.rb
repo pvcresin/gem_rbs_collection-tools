@@ -250,6 +250,8 @@ module GemTypes
       end
       # minitest 6 removed the expectations on Object (obj.must_equal ...).
       cands << { name: "minitest5", gem: "minitest", req: "~> 5.0" } if text.match?(/undefined method [`'](must|wont)_\w+'/)
+      # No zoneinfo for a zone the tests name (et-orbi: "Zulu"): TZInfo's Ruby data.
+      cands << { name: "tzinfo-data", gem: "tzinfo-data" } if text.match?(/Cannot determine timezone from|TZInfo::(DataSourceNotFound|InvalidTimezoneIdentifier)/)
       # mocha 2 removed Mocha::Configuration.prevent/allow (claide's spec_helper).
       cands << { name: "mocha1", gem: "mocha", req: "~> 1.0" } if text.match?(/undefined method [`'](prevent|allow|warn_when)' for (class |module )?Mocha::Configuration/)
       in_gemfile = ->(g) { gemfile.match?(/^\s*gem\s+["']#{Regexp.escape(g)}["']/) }

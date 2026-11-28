@@ -218,7 +218,7 @@ class DetectAndFixTest < Minitest::Test
       File.write(File.join(dir, "Gemfile"), %(gem "sus"\n))
       assert_equal "bundle exec sus", IO.popen([RbConfig.ruby, DETECT, repo, File.join(dir, "Gemfile")], &:read).strip
       File.write(File.join(dir, "Gemfile"), %(gem "probatio", "~> 1.6"\n))
-      assert_equal "bundle exec proba", IO.popen([RbConfig.ruby, DETECT, repo, File.join(dir, "Gemfile")], &:read).strip
+      assert_equal "RUBYLIB=lib bundle exec proba", IO.popen([RbConfig.ruby, DETECT, repo, File.join(dir, "Gemfile")], &:read).strip
     end
   end
 
@@ -226,5 +226,17 @@ class DetectAndFixTest < Minitest::Test
     b = GemTypes::Batch.new([], base: "/tmp")
     fix = b.send(:next_fix, "spec_helper.rb:46: undefined method `prevent' for class Mocha::Configuration (NoMethodError)", {}, "x", [])
     assert_equal ["mocha1", "mocha", "~> 1.0"], [fix[:name], fix[:gem], fix[:req]]
+  end
+end
+
+class TestCountsFormatsTest < Minitest::Test
+  def test_bacon_probatio_sus_shindo
+    c = ->(log) { GemTypes::Verify.test_counts(log).values_at(:total, :failed) }
+    assert_equal [149, 23], c.("149 specifications (184 requirements), 0 failures, 23 errors")
+    assert_equal [269, 3], c.("269 tests, 411 assertions, 3 failures, 0 pending, 3 files.")
+    assert_equal [86, 0], c.("86 passed out of 86 total (170 assertions)")
+    assert_equal [86, 6], c.("80 passed 6 failed out of 86 total")
+    assert_equal [13, 0], c.("  \e[32m13 succeeded\e[0m in \e[1m0.005\e[22m seconds")
+    assert_equal [13, 2], c.("  2 failed, 11 succeeded in 0.01 seconds")
   end
 end

@@ -21,7 +21,8 @@ if has.("sus") && (repo / "test").directory?
   puts "bundle exec sus"
   exit
 elsif has.("probatio") && (repo / "test").directory?
-  puts "bundle exec proba"
+  # proba does not put lib/ on the load path (et-orbi's helper requires it).
+  puts "RUBYLIB=lib bundle exec proba"
   exit
 elsif has.("shindo") && (repo / "tests").directory?
   puts "bundle exec shindo tests"
