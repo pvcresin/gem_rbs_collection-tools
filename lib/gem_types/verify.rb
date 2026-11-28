@@ -1070,7 +1070,21 @@ end
     end
 
     def dep_sig_args(config, sig)
-      dep_sigs(config, sig).map { |k, v| " -#{k} #{v.shellescape}" }.join
+      dep_sigs(config, sig).map { |k, v| " -#{k} #{(k == :s ? without_underscored(config, v) : v).shellescape}" }.join
+    end
+
+    # rbs -I loads _test/ too, unlike `rbs collection` (rails-dom-testing's
+    # _test/test.rbs redeclares ::Test): a copy without "_" entries, at
+    # <out>/depsig/<gem>/<version> so the gem name stays the parent dir.
+    def without_underscored(config, dir)
+      return dir unless Dir.children(dir).any? { _1.start_with?("_") }
+
+      copy = File.join(config.out, "depsig", File.basename(File.dirname(dir)), File.basename(dir))
+      FileUtils.rm_rf(copy); FileUtils.mkdir_p(copy)
+      Dir.children(dir).reject { _1.start_with?("_") }.each { |c| FileUtils.cp_r(File.join(dir, c), copy) }
+      copy
+    rescue SystemCallError
+      dir
     end
 
     # The gem's runtime dependencies (from the package's gemspec).

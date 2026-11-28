@@ -37,7 +37,15 @@ for s in "${SIGS[@]}"; do
     while read -r l; do LIBS+=("$l"); done < <(ruby -ryaml -e 'puts (YAML.load_file(ARGV[0])["dependencies"] || []).map { _1["name"] }' "$s/manifest.yaml")
   fi
 done
-for l in "${LIBS[@]}"; do opt="$opt -r $l"; done
+# A stdlib library that a -s dir also provides as a collection gem
+# (gems/logger/1.7 next to a manifest naming logger): `rbs collection`
+# loads the gem's RBS only, and loading both is a duplicate declaration.
+GEMNAMES=" "; for s in "${SIGS[@]}"; do GEMNAMES="$GEMNAMES$(basename "$(dirname "$(cd "$s" && pwd)")") "; done
+SEEN=" "
+for l in "${LIBS[@]}"; do
+  case "$GEMNAMES$SEEN" in *" $l "*) continue;; esac
+  SEEN="$SEEN$l "; opt="$opt -r $l"
+done
 # rbs from the default gem environment, even when GEM_HOME points elsewhere,
 # unless the gem's environment has a newer one: under another Ruby (dalli's
 # tests on 4.0.6) the default is that Ruby's bundled rbs 3.x, which lacks
