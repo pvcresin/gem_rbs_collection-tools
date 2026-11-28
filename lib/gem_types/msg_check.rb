@@ -53,6 +53,11 @@ module GemTypes
       rbs = RbsReader.read_files(RbsReader.sig_files(sig), include_private: true)
       names = rbs.methods.keys.map { GemTypes.split_key(_1).last }.to_set
       names << "new" if names.include?("initialize")
+      # Interface methods (factory_bot_rails' _Validator#validate!) are not
+      # in rbs.methods: take every `def name:` in the files.
+      RbsReader.sig_files(sig).each do |f|
+        File.read(f, encoding: "UTF-8").scrub.scan(/^\s*def\s+(?:self\??\.)?([^\s:]+):/) { names << $1 }
+      end
       owners = rbs.methods.keys.map { GemTypes.split_key(_1).first } | Array(rbs.classes).map { _1.is_a?(Array) ? _1.first : _1 }.map(&:to_s)
       tops = owners.map { _1.sub(/\A::/, "").split("::").first }.to_set
       prose = text.sub(/^## References.*/m, "").gsub(%r{https?://\S+}, "")
