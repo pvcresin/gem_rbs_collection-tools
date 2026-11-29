@@ -47,6 +47,9 @@
 # caller's environment for the commands we start.
 CALLER_ENV = ENV.to_h.freeze
 ENV["BUNDLE_GEMFILE"] = File.expand_path("../Gemfile", __dir__)
+# Gem sources, logs and RBS are UTF-8 whatever the locale (LANG=C made
+# rbs's parser fail on sidekiq's non-ASCII comments).
+Encoding.default_external = Encoding::UTF_8
 require "bundler/setup"
 require "optparse"
 require "json"

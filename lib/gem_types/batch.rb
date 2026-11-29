@@ -246,13 +246,16 @@ module GemTypes
       end
       # A suite that talks to a Redis server (redis-rb's unix socket under
       # tmp/, sidekiq's localhost:6379): start one when redis-server exists.
-      if root && text.match?(/redis unix socket|RedisClient::CannotConnectError|Redis::CannotConnectError|Connection refused - connect\(2\) for [^\n]*:6379/) &&
+      if root && text.match?(/redis unix socket|Cannot connect to Redis|RedisClient::CannotConnectError|Redis::CannotConnectError/) &&
          system("command -v redis-server >/dev/null 2>&1")
         sock = File.join(root, "tmp", "redis.sock")
-        cands << { name: "redis-server",
-                   pre: "mkdir -p tmp && (redis-cli -p 6379 ping >/dev/null 2>&1 || redis-server --port 6379 --daemonize yes --save '' --appendonly no " \
-                        "--dir #{File.dirname(sock).shellescape}) && (test -S #{sock.shellescape} || redis-server --port 0 --unixsocket #{sock.shellescape} " \
-                        "--unixsocketperm 777 --daemonize yes --save '' --appendonly no --dir #{File.dirname(sock).shellescape}) && sleep 1" }
+        # The ports the suite names (redis-rb's helper uses 6381), else 6379.
+        ports = text.scan(/(?:localhost|127\.0\.0\.1):(\d{4,5})|port (\d{4,5})/).flatten.compact.uniq
+        ports = ["6379"] if ports.empty?
+        opts = "--daemonize yes --save '' --appendonly no --dir #{File.dirname(sock).shellescape}"
+        servers = ports.map { |pt| "(redis-cli -p #{pt} ping >/dev/null 2>&1 || redis-server --port #{pt} #{opts})" }
+        servers << "(test -S #{sock.shellescape} || redis-server --port 0 --unixsocket #{sock.shellescape} --unixsocketperm 777 #{opts})" if text.include?("unix socket")
+        cands << { name: "redis-server-#{ports.join('-')}", pre: "mkdir -p tmp && #{servers.join(' && ')} && sleep 1" }
       end
       # A C extension that was never built: the tests cannot load its .so.
       if root && (ext = compile_fix(text, root, gemfile))
