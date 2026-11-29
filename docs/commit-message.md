@@ -15,7 +15,10 @@ in words.
 
 ## Layout
 
-1. Title: `Add RBS for <gem> <major.minor>` (or `Update RBS for ...`).
+1. Title: `Add RBS for <gem> <major.minor>` for a new gem or a new version
+   directory; `<gem>: <what changed>` (lowercase, imperative) for an
+   improvement of an existing directory, as in
+   `builder: type the XmlMarkup options, targets and XmlEvents`.
 2. What the gem is, in one sentence, then what is typed: the main
    classes with their method names, in bullets or a short paragraph.
    Name only methods that are declared.

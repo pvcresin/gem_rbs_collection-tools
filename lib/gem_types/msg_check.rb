@@ -27,11 +27,19 @@ module GemTypes
       lines = text.lines.map(&:chomp)
       ver = File.basename(File.directory?(sig) ? sig : File.dirname(sig))
       title = lines.first.to_s
-      unless title.match?(/\A(Add|Update) RBS for \S+ \d+\.\d+\z/)
-        out << [:error, "title should be \"Add RBS for <gem> <version>\" (or Update): #{title.inspect}"]
+      # "Add RBS for <gem> <ver>" for a new gem or version directory;
+      # "<gem>: <what changed>" for an improvement of an existing one
+      # (the collection's own style: "builder: type the XmlMarkup options").
+      if (m = title.match(/\A([\w.-]+): \S.*\z/))
+        out << [:error, "title names #{m[1]}, not #{gem}"] if gem && m[1] != gem
+        out << [:error, "title should start lowercase after \"#{m[1]}: \""] if title.split(": ", 2)[1].match?(/\A[A-Z][a-z]/)
+      else
+        unless title.match?(/\A(Add|Update) RBS for \S+ \d+\.\d+\z/)
+          out << [:error, "title should be \"Add RBS for <gem> <version>\", or \"<gem>: <what changed>\" for an improvement: #{title.inspect}"]
+        end
+        out << [:error, "title names version #{title[/ (\d+\.\d+)\z/, 1]}, the RBS is in #{ver}/"] if title[/ (\d+\.\d+)\z/, 1] && title[/ (\d+\.\d+)\z/, 1] != ver
+        out << [:error, "title names #{title.split[3]}, not #{gem}"] if gem && title.split[3] && title.split[3] != gem
       end
-      out << [:error, "title names version #{title[/ (\d+\.\d+)\z/, 1]}, the RBS is in #{ver}/"] if title[/ (\d+\.\d+)\z/, 1] && title[/ (\d+\.\d+)\z/, 1] != ver
-      out << [:error, "title names #{title.split[3]}, not #{gem}"] if gem && title.split[3] && title.split[3] != gem
       out << [:error, "the second line must be blank"] unless lines[1].to_s.empty?
       lines.each_with_index do |l, i|
         out << [:error, "line #{i + 1} has non-ASCII characters: #{l.strip[0, 60]}"] unless l.ascii_only?
