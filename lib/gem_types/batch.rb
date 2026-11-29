@@ -130,7 +130,7 @@ module GemTypes
       return r unless step.("namespace", !ns.empty?, "no constants defined by requiring #{req || gem}")
 
       ok = sh({}, "#{RbConfig.ruby.shellescape} #{@exe.shellescape} collect --workdir #{w.shellescape} " \
-                  "--ns #{ns.join(',').shellescape} --require #{req.shellescape}",
+                  "--ns #{ns.join(',').shellescape} --require #{req.shellescape} --test-cmd #{test_cmd.shellescape}",
               @base, File.join(logs, "collect.log"))
       return r unless step.("collect", ok, "see run/collect.log")
 
