@@ -259,3 +259,28 @@ class RawBlockAliasTest < Minitest::Test
     end
   end
 end
+
+class AcceptedTest < Minitest::Test
+  Cfg = Struct.new(:out)
+
+  def test_entries_need_a_reason_and_match
+    Dir.mktmpdir do |w|
+      cfg = Cfg.new(File.join(w, "evidence"))
+      File.write(File.join(w, "accepted.yml"), <<~YAML)
+        steep:
+          - key: "Foo#bar"
+            kind: ArgumentTypeMismatch
+            reason: "gem code: Steep infers [:multi] as Array[Symbol]"
+        type_errors:
+          - match: "[Foo.baz] ArgumentTypeError"
+            reason: "negative test: the test passes 42 and expects TypeError"
+      YAML
+      acc = GemTypes::Verify::Accepted.load(cfg)
+      assert GemTypes::Verify::Accepted.find(acc, :steep, "Foo#bar", "ArgumentTypeMismatch")
+      refute GemTypes::Verify::Accepted.find(acc, :steep, "Foo#bar", "NoMethod")
+      assert GemTypes::Verify::Accepted.find(acc, :type_errors, "1x\t[Foo.baz] ArgumentTypeError: expected ...")
+      File.write(File.join(w, "accepted.yml"), "steep:\n  - key: Foo#bar\n    reason: ok\n")
+      assert_raises(RuntimeError) { GemTypes::Verify::Accepted.load(cfg) }
+    end
+  end
+end

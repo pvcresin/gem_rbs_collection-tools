@@ -24,6 +24,8 @@
 #   gem-types msg-check --workdir W --sig DIR --msg FILE   (the commit message: format, mangled characters,
 #                       method names not in the RBS, numbers that differ from the saved verify/live results)
 #   gem-types ship      --workdir W --sig DIR --msg FILE [--push]   (final checks, msg-check, commit, push)
+#                       [--followup SUBJECT]: a later commit on an already pushed branch (FILE = updated PR body).
+#                       Needs W/evidence/verify.json passing (findings kept on purpose go in W/accepted.yml).
 #   gem-types lint      --workdir W --sig path/to/foo.rbs [--fix]   (static checks only: blocks, arity,
 #                       nil, literals, protocol methods, manifest, test style; seconds. --fix edits the
 #                       RBS and manifest.yaml where the fix is mechanical, then lists what is left)
@@ -232,7 +234,10 @@ when "verify"
       only.first(30).each { |n, m, why| puts "    #{n[0, 110]}", "      #{m[0, 110]}#{why ? "  => #{why}" : ''}" }
     end
   end
-  r[:errors].first(20).each { |e| puts "  #{e[0, 220]}#{GemTypes::Verify.double_hint(e)}" }
+  acc = GemTypes::Verify::Accepted.load(cfg)
+  accepted_errors, open_errors = r[:errors].partition { GemTypes::Verify::Accepted.find(acc, :type_errors, _1) }
+  GemTypes::Verify::Accepted.report(acc, :type_errors, accepted_errors.map { [_1.sub(/\A\d+x\t/, ""), GemTypes::Verify::Accepted.find(acc, :type_errors, _1)] })
+  open_errors.first(20).each { |e| puts "  #{e[0, 220]}#{GemTypes::Verify.double_hint(e)}" }
   puts "  errors: #{r[:errors_file]}" unless r[:errors].empty?
   if r[:uncalled] && !incomplete.empty?
     puts "", "== declared methods the test suite never called", "  (not listed: the checked run is incomplete)"
@@ -268,7 +273,7 @@ when "verify"
   File.write(File.join(cfg.out, "verify.json"), JSON.pretty_generate(
     exists: exists.zero?, steep: steep.zero?, plain: p_, checked: c, checks: r[:checks],
     suite_complete: incomplete.empty?, incomplete: incomplete, plain_ok: r[:plain_ok], checked_ok: r[:checked_ok],
-    errors: json_errors, uncalled: r[:uncalled], uncalled_private: r[:uncalled_private], too_wide: wide, lint: lint
+    errors: json_errors, open_errors: incomplete.empty? ? open_errors : json_errors, uncalled: r[:uncalled], uncalled_private: r[:uncalled_private], too_wide: wide, lint: lint
   ))
   puts "", "== Verification section for the PR (edit the last line to explain any remaining type errors)", ""
   puts "## Verification", ""
@@ -276,7 +281,10 @@ when "verify"
   puts "- Reviewed the signatures against the gem source; every declared method, class and module exists in the loaded gem." if exists.zero?
   puts "- Called every declared method with runtime type checking (`rbs/test/setup`)."
   if incomplete.empty?
-    tail = r[:errors].empty? ? "no type errors" : "#{r[:errors].size} distinct type errors (explain)"
+    tail = if r[:errors].empty? then "no type errors"
+           elsif open_errors.empty? then "#{r[:errors].size} distinct type errors, all checked by hand (explain them)"
+           else "#{r[:errors].size} distinct type errors (explain)"
+           end
     puts "- Ran the gem's own test suite with runtime type checking: #{c[:total]} #{c[:unit]}, #{r[:checks]} type checks, #{tail}."
   else
     puts "- CHECKED RUN INCOMPLETE (#{incomplete.join('; ')}): do not claim a test suite result until it completes."
@@ -286,7 +294,7 @@ when "verify"
   problems << "exists" unless exists.zero?
   problems << "steep" unless steep.zero?
   problems << "checked run incomplete" unless incomplete.empty?
-  problems << "type errors" unless r[:errors].empty?
+  problems << "type errors" unless open_errors.empty?
   puts "", "VERIFY FAILED: #{problems.join(', ')}" unless problems.empty?
   exit(problems.empty? ? 0 : 1)
 when "live"
@@ -369,11 +377,16 @@ when "ship"
   i = ARGV.index("--msg") or abort "--msg FILE is required"
   msg = ARGV.delete_at(i + 1) or abort "--msg FILE is required"
   ARGV.delete_at(i)
+  followup = nil
+  if (j = ARGV.index("--followup"))
+    followup = ARGV.delete_at(j + 1) or abort "--followup SUBJECT"
+    ARGV.delete_at(j)
+  end
   opts = parse(ARGV)
   sig = opts[:sig] || abort("--sig is required")
   Bundler.with_unbundled_env do
     ENV.replace(CALLER_ENV)
-    exit(GemTypes::Ship.run(workdir: opts[:workdir], sig: sig, msg: msg, push: push) ? 0 : 1)
+    exit(GemTypes::Ship.run(workdir: opts[:workdir], sig: sig, msg: msg, push: push, followup: followup) ? 0 : 1)
   end
 when "update"
   opts = parse(ARGV)

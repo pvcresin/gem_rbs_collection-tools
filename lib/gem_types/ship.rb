@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "open3"
+require "json"
 require "shellwords"
 
 module GemTypes
@@ -16,7 +17,10 @@ module GemTypes
     # use the wrong bundle.
     STRIP = %w[BUNDLE_GEMFILE GEM_HOME GEM_PATH RUBYOPT RUBYLIB BUNDLE_BIN_PATH].freeze
 
-    def run(workdir:, sig:, msg:, push: false, out: $stdout)
+    # followup: the subject of a later commit on a branch that already has
+    # its "Add RBS for ..." commit (force pushes are refused here); msg is
+    # then the updated PR body, still msg-checked.
+    def run(workdir:, sig:, msg:, push: false, followup: nil, out: $stdout)
       sig = File.expand_path(sig)
       sigdir = File.directory?(sig) ? sig : File.dirname(sig)
       ver = File.basename(sigdir)
@@ -40,6 +44,19 @@ module GemTypes
         found.each { |level, m| out.puts "    #{level == :error ? 'ERROR' : 'warn '} #{m}" }
         found.none? { _1.first == :error } || "fix the message"
       end or return false
+      step(out, "verify passed (W/evidence/verify.json)") do
+        vj = File.join(workdir, "evidence", "verify.json")
+        next "no #{vj}: run gem-types verify --workdir W (W is the gem's workdir, not the worktree)" unless File.exist?(vj)
+
+        v = JSON.parse(File.read(vj))
+        bad = []
+        bad << "exists" unless v["exists"]
+        bad << "steep" unless v["steep"]
+        bad << "checked run incomplete" if v["suite_complete"] == false
+        bad << "type errors not in accepted.yml" unless Array(v.fetch("open_errors", v["errors"])).empty?
+        bad << "verify.json is older than the RBS" if Dir[File.join(sigdir, "**", "*.rbs")].any? { File.mtime(_1) > File.mtime(vj) }
+        bad.empty? || "#{bad.join(', ')}: fix the RBS or record the reason in W/accepted.yml, then rerun verify"
+      end or return false
       step(out, "bin/test gems/#{gem}/#{ver}") { sh(wt, "bin/test", "gems/#{gem}/#{ver}", quiet: true).last || "bin/test failed" } or return false
       step(out, "rubocop gems/#{gem}") { sh(wt, "bundle", "exec", "rubocop", "gems/#{gem}", quiet: true).last || "offenses" } or return false
       files = Dir[File.join(sigdir, "*.rbs")] + Dir[File.join(sigdir, "_test", "*.rbs")]
@@ -50,11 +67,12 @@ module GemTypes
         sh(wt, "ruby", ".github/workflows/pr_bot/strict_rubocop_config.rb", quiet: true).last || "rejected"
       end or return false
       step(out, "commit") do
-        _, ok = sh(wt, "git", "commit", "-q", "-F", File.expand_path(msg))
+        expected = followup || text
+        _, ok = followup ? sh(wt, "git", "commit", "-q", "-m", followup) : sh(wt, "git", "commit", "-q", "-F", File.expand_path(msg))
         next "git commit failed" unless ok
 
         body = sh(wt, "git", "log", "-1", "--format=%B").first
-        next "the commit message differs from #{msg} (a hook or template changed it)" unless body.rstrip == text.rstrip
+        next "the commit message differs from #{followup ? 'the followup subject' : msg} (a hook or template changed it)" unless body.rstrip == expected.rstrip
         next "the commit has a trailer" if body.match?(/^(Co-authored-by|Signed-off-by):/i)
 
         true
@@ -69,8 +87,10 @@ module GemTypes
         remote = sh(wt, "git", "ls-remote", "origin", "refs/heads/#{branch}").first.split.first
         next "origin/#{branch} is #{remote.inspect}, HEAD is #{head}" unless remote == head
 
-        base = sh(wt, "git", "rev-parse", "--short", "HEAD~1").first.strip
-        out.puts "      #{branch} #{head[0, 8]} (one commit on #{base})"
+        main = sh(wt, "git", "rev-parse", "-q", "--verify", "origin/main").first.strip
+        base = sh(wt, "git", "merge-base", "HEAD", main.empty? ? "HEAD~1" : main).first.strip
+        n = sh(wt, "git", "rev-list", "--count", "#{base}..HEAD").first.strip
+        out.puts "      #{branch} #{head[0, 8]} (#{n == '1' ? 'one commit' : "#{n} commits"} on #{base[0, 8]})"
         true
       end
     end

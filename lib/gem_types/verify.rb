@@ -161,8 +161,11 @@ module GemTypes
         res = JSON.parse(File.read(out))
         problems = res["problems"]
         puts "#{res['checked']} methods (#{aliases.size} aliases) and #{classes.size} classes/modules checked against the loaded gem."
+        acc = Accepted.load(config)
+        ok, problems = problems.partition { |pr| Accepted.find(acc, :exists, pr) }
+        Accepted.report(acc, :exists, ok.map { [_1, Accepted.find(acc, :exists, _1)] })
         if problems.empty?
-          puts "Everything declared exists."
+          puts "Everything declared exists#{ok.empty? ? '' : ' (apart from the accepted entries)'}."
           return 0
         end
         # Long runs of the same problem (e.g. methods made by method_missing)
@@ -172,6 +175,50 @@ module GemTypes
           puts "  ... and #{list.size - 10} more#{reason}" if list.size > 10
         end
         1
+      end
+    end
+
+    # W/accepted.yml: findings checked by hand and kept, each with a reason
+    # (gem code Steep cannot type, a test that passes a wrong value on
+    # purpose). verify passes when only accepted findings remain.
+    #   steep:       [{ key: "Foo#bar", kind: "ArgumentTypeMismatch", reason: ... }]
+    #   type_errors: [{ match: "[Foo.bar] ArgumentTypeError", reason: ... }]
+    #   exists:      [{ match: "Foo.tilt", reason: ... }]
+    # kind is optional (any kind). key matches the method key (or the file of
+    # a "could not check" finding) exactly; match is a substring.
+    module Accepted
+      module_function
+
+      def load(config)
+        f = File.join(File.dirname(config.out), "accepted.yml")
+        return {} unless File.exist?(f)
+
+        data = YAML.safe_load_file(f) || {}
+        %w[steep type_errors exists].to_h do |k|
+          list = Array(data[k]).map { |e| e.transform_keys(&:to_s) }
+          list.each do |e|
+            raise "#{f}: #{k} entry #{e.inspect} has no reason" if e["reason"].to_s.strip.length < 10
+          end
+          [k.to_sym, list]
+        end
+      end
+
+      def find(acc, section, key, kind = nil)
+        Array(acc[section]).find do |e|
+          hit = section == :steep ? e["key"] == key : key.include?(e["match"].to_s)
+          hit && (section != :steep || e["kind"].nil? || e["kind"] == kind)
+        end
+      end
+
+      def report(acc, section, hits)
+        return if hits.empty? && Array(acc[section]).empty?
+
+        puts "Accepted (#{hits.size}, from accepted.yml):" unless hits.empty?
+        hits.uniq { _1.first }.each { |what, e| puts "  #{what[0, 160]}", "    => #{e['reason'][0, 200]}" }
+        used = hits.map(&:last)
+        Array(acc[section]).reject { |e| used.any? { _1.equal?(e) } }.each do |e|
+          puts "  stale accepted.yml #{section} entry (matched nothing): #{(e['key'] || e['match']).inspect}"
+        end
       end
     end
 
@@ -446,6 +493,12 @@ module GemTypes
           puts "  #{f}:#{d[:line]}: Ruby::#{d[:kind]}: #{d[:msg][0, 200]}"
         end
       end
+      acc = Accepted.load(config)
+      ok, mismatches = mismatches.partition { |key, kind, _| Accepted.find(acc, :steep, key, kind) }
+      ok_broken, broken = broken.partition { |d| Accepted.find(acc, :steep, d[:file], d[:kind]) }
+      Accepted.report(acc, :steep, ok.map { |key, kind, _| ["#{key} #{kind}", Accepted.find(acc, :steep, key, kind)] } +
+                                   ok_broken.map { |d| ["#{d[:file]} #{d[:kind]}", Accepted.find(acc, :steep, d[:file], d[:kind])] })
+      puts "Still disagreeing after the accepted entries: #{mismatches.size}." unless ok.empty?
       mismatches.group_by(&:first).sort.each do |key, list|
         puts "  #{key}"
         list.uniq.each { |_, kind, msg| puts "    #{kind}: #{msg[0, 200]}" }
