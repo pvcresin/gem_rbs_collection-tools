@@ -425,6 +425,37 @@ the PR with the numbers. The steps it covers, plus the ones it does not:
    the class to `-t` and set `RBS_TEST_ONLY_METHODS="String#red,Kernel.ap"`
    so only those methods are hooked.
 
+## Making verify pass
+
+A PR ships only when `gem-types verify` passes (ship refuses otherwise):
+exists, Steep on the gem's lib/, a complete checked suite and no open
+type errors. CI does not run these, but a clean result is what lets the
+PR be merged without questions. Triage each finding on its own:
+
+- The RBS is wrong or too narrow for normal use: fix it.
+- The RBS is deliberately stricter than the implementation's shape
+  (`**opts` where only some keys matter, an optional parameter whose
+  default only raises): loosen it to the implementation's shape, with a
+  one-line comment on what is really valid, and mention it in the PR.
+- Steep cannot type the gem's own code (a local inferred from a literal,
+  `[:multi]` as Array[Symbol]; an unguarded `match` result; Array(x);
+  super in define_method): the RBS cannot fix local inference and untyped
+  would only hide checks from users. Record it in W/accepted.yml.
+- A dependency's or stdlib's RBS causes it (Forwardable wanting an
+  interned where the gem passes self): accepted.yml, reason starting
+  "dependency RBS:"; fixing that RBS is a separate PR.
+- Type errors from tests that pass wrong values on purpose, or from test
+  doubles: accepted.yml (type_errors). exists problems that are real but
+  unhookable (method_missing): accepted.yml (exists).
+
+accepted.yml stays in W (it is evidence, not part of the PR); each entry
+needs a reason with file:line. verify prints the accepted entries and
+any stale ones. The PR's Verification section gets one line on Steep
+("the N remaining diagnostics are in the gem's own code, e.g. ..."). The
+gem-rbs-steep workflow runs this pass for many gems; a branch that is
+already pushed gets the change with `ship --followup "<subject>"`, the
+updated message being the new PR body.
+
 ## Updating an existing gem to a new version
 
 Prepare a workdir for the new version (`gem-types prepare <gem> <new>`,
