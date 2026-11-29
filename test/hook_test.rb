@@ -99,4 +99,17 @@ class HookTest < Minitest::Test
       end
     end
   end
+  # A method the RBS declares on a class but Ruby defines in an included
+  # module (redis-rb's Redis::Commands::*) is checked too.
+  def test_methods_from_included_modules
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "lib.rb"), "module Cmds\n  def get(k) = k.to_s\nend\nclass Cli\n  include Cmds\nend\n")
+      FileUtils.mkdir_p(File.join(dir, "sig"))
+      File.write(File.join(dir, "sig", "lib.rbs"), "module Cmds\nend\nclass Cli\n  include Cmds\n  def get: (String k) -> Integer\nend\n")
+      File.write(File.join(dir, "run.rb"), "require_relative 'lib'\np Cli.new.get('a')\n")
+      Open3.capture2e(File.join(ROOT, "exe", "gem-types"), "check", "-s", File.join(dir, "sig"), "-t", "Cli",
+                      "-o", File.join(dir, "out"), "--", "ruby", "run.rb", chdir: dir)
+      assert_includes File.read(File.join(dir, "out.errors.tsv")), "[Cli#get] ReturnTypeError"
+    end
+  end
 end

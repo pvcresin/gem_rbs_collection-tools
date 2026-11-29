@@ -401,6 +401,47 @@ if defined?(RBS::Test::Tester)
   end
   RBS::Test::Tester.prepend(GemTypesModuleName)
 
+  # rbs/test hooks only the instance methods a class defines itself. A
+  # method the RBS declares on the class but Ruby defines in an included
+  # module (redis-rb's commands live in Redis::Commands::*, declared on
+  # Redis and PipelinedConnection) was never checked. Copy such methods
+  # onto the class first: same body, same visibility, and the class's own
+  # methods and C methods are left alone.
+  module GemTypesModuleMethods
+    def install!(klass, **kw)
+      copy_module_methods(klass)
+      super
+    end
+
+    def copy_module_methods(klass)
+      if klass.is_a?(Class)
+        name = Thread.current[:gem_types_install_name] || GemTypesModuleName::NAME.bind_call(klass)
+        type_name = factory.type_name(name).absolute!
+        own = klass.instance_methods(false) + klass.private_instance_methods(false)
+        builder.build_instance(type_name).methods.each do |m, method|
+          next unless method.implemented_in == type_name
+          next if own.include?(m) || m == :initialize
+
+          vis = if klass.private_method_defined?(m) then :private
+                elsif klass.protected_method_defined?(m) then :protected
+                elsif klass.public_method_defined?(m) then :public
+                end
+          next unless vis
+
+          um = klass.instance_method(m)
+          owner = um.owner
+          next if owner.is_a?(Class) || um.source_location.nil?
+
+          klass.send(:define_method, m, um)
+          klass.send(vis, m)
+        end
+      end
+    rescue StandardError => e
+      RBS.logger.info { "module method copies for #{klass}: #{e.message}" }
+    end
+  end
+  RBS::Test::Tester.prepend(GemTypesModuleMethods)
+
   module GemTypesFactoryName
     def type_name(string)
       real = Thread.current[:gem_types_install_name]
