@@ -223,7 +223,12 @@ module GemTypes
     # (a gem was added) the output changed.
     def better?(c1, c2, changed: false)
       return c2[:total].positive? || (c2[:total].zero? && changed) if c1[:total].zero?
-      return false if c2[:failed] > c1[:failed] || c2[:total] - c2[:failed] < c1[:total] - c1[:failed]
+      pass1 = c1[:total] - c1[:failed]
+      pass2 = c2[:total] - c2[:failed]
+      # Many more tests ran and passed, even if some more fail (redis-rb:
+      # 8 passing before its server was up, 1659 after, with IPv6 errors).
+      return true if pass2 >= 2 * pass1 && pass2 - pass1 >= 20
+      return false if c2[:failed] > c1[:failed] || pass2 < pass1
 
       c2[:total] > c1[:total] || c2[:failed] < c1[:failed] || changed
     end
