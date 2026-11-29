@@ -383,7 +383,23 @@ module GemTypes
         exists = false
       end
       args = exists ? [dir, branch] : ["-B", branch, dir, @ref]
-      @lock.synchronize { system("git", "-C", @worktrees, "worktree", "add", "-q", *args, out: File::NULL, err: File::NULL) }
+      @lock.synchronize do
+        # The branch may still be checked out in an earlier batch's worktree
+        # (pr14/wt/builder held update-builder): git refuses a second one.
+        # Remove that worktree when it has no changes.
+        other = IO.popen(["git", "-C", @worktrees, "worktree", "list", "--porcelain"], &:read).split("\n\n")
+                  .find { _1.include?("branch refs/heads/#{branch}\n") || _1.end_with?("branch refs/heads/#{branch}") }
+        if (path = other&.[](/\Aworktree (.+)$/, 1)) && File.expand_path(path) != File.expand_path(dir)
+          if IO.popen(["git", "-C", path, "status", "--porcelain"], &:read).to_s.strip.empty?
+            warn "#{gem}: removing the earlier worktree #{path} that held #{branch} (no changes)"
+            system("git", "-C", @worktrees, "worktree", "remove", path, out: File::NULL, err: File::NULL)
+          else
+            warn "#{gem}: #{branch} is checked out with changes in #{path}; finish or remove that worktree first"
+          end
+        end
+        ok = system("git", "-C", @worktrees, "worktree", "add", "-q", *args, out: File::NULL, err: File::NULL)
+        warn "#{gem}: git worktree add #{args.join(' ')} failed" unless ok
+      end
       Dir.exist?(dir) ? dir : nil
     end
 
