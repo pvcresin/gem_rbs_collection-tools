@@ -114,6 +114,9 @@ module GemTypes
     # [stdout, success]; quiet keeps the output unless the command fails.
     def sh(dir, *cmd, quiet: false)
       env = STRIP.to_h { [_1, nil] }
+      # A C/POSIX locale makes rbs parse fail on non-ASCII comments
+      # (sidekiq's), which CI, running with UTF-8, accepts.
+      env["LC_ALL"] = "C.UTF-8" unless ENV.values_at("LC_ALL", "LC_CTYPE", "LANG").compact.any? { _1.match?(/utf-?8/i) }
       opts = dir ? { chdir: dir } : {}
       o, s = Open3.capture2e(env, *cmd, **opts)
       $stdout.puts o.lines.last(30).join if quiet && !s.success?
