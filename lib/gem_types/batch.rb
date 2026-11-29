@@ -26,6 +26,7 @@ module GemTypes
       "mocha/api" => "mocha", "mocha/minitest" => "mocha", "mocha/setup" => "mocha", "webmock/rspec" => "webmock",
       "webmock/minitest" => "webmock", "shoulda/context" => "shoulda-context", "test/unit/rr" => "test-unit-rr",
       "racc/parser" => "racc", "rake/extensiontask" => "rake-compiler", "rake/javaextensiontask" => "rake-compiler",
+      "standard/rake" => "standard", "rubocop/rake_task" => "rubocop", "yard/rake/yardoc_task" => "yard",
       # the suite's own helpers, not gems
       "spec_helper" => nil, "test_helper" => nil, "helper" => nil
     }.freeze
@@ -169,7 +170,7 @@ module GemTypes
 
         gemfile = File.join(w, "env", "Gemfile")
         before = File.read(gemfile)
-        fix = next_fix(text, env, test_cmd, tried, root: root, gemfile: before) or break
+        fix = next_fix(text, env, test_cmd, tried, root: root, gemfile: before, pkg: File.join(w, "pkg")) or break
         tried << fix[:name]
         new_env = env.merge(fix[:env] || {})
         if fix[:gem]
@@ -226,8 +227,28 @@ module GemTypes
     # gem's checkout (files the tests require from it are not gems);
     # gemfile the env/Gemfile text (gems already there are not rewritten,
     # except to pin minitest 5).
-    def next_fix(text, env, test_cmd, tried, root: nil, gemfile: "")
+    def next_fix(text, env, test_cmd, tried, root: nil, gemfile: "", pkg: nil)
       cands = []
+      # A file the build generates (regexp_parser's scanner.rb from Ragel):
+      # missing in the repo, shipped in the package. Copy it over.
+      if root && pkg
+        gen = text.scan(%r{cannot load such file -- #{Regexp.escape(root)}/(lib/[\w/.-]+)}).flatten.uniq.filter_map do |rel|
+          rel = rel.end_with?(".rb") ? rel : "#{rel}.rb"
+          src = File.join(pkg, rel)
+          "mkdir -p #{File.dirname(File.join(root, rel)).shellescape} && cp #{src.shellescape} #{File.join(root, rel).shellescape}" if File.file?(src)
+        end
+        cands << { name: "generated-from-package", pre: gen.join(" && ") } unless gen.empty?
+      end
+      # A suite that talks to a Redis server (redis-rb's unix socket under
+      # tmp/, sidekiq's localhost:6379): start one when redis-server exists.
+      if root && text.match?(/redis unix socket|RedisClient::CannotConnectError|Redis::CannotConnectError|Connection refused - connect\(2\) for [^\n]*:6379/) &&
+         system("command -v redis-server >/dev/null 2>&1")
+        sock = File.join(root, "tmp", "redis.sock")
+        cands << { name: "redis-server",
+                   pre: "mkdir -p tmp && (redis-cli -p 6379 ping >/dev/null 2>&1 || redis-server --port 6379 --daemonize yes --save '' --appendonly no " \
+                        "--dir #{File.dirname(sock).shellescape}) && (test -S #{sock.shellescape} || redis-server --port 0 --unixsocket #{sock.shellescape} " \
+                        "--unixsocketperm 777 --daemonize yes --save '' --appendonly no --dir #{File.dirname(sock).shellescape}) && sleep 1" }
+      end
       # A C extension that was never built: the tests cannot load its .so.
       if root && (ext = compile_fix(text, root, gemfile))
         cands << ext

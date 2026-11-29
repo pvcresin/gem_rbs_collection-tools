@@ -222,6 +222,25 @@ class DetectAndFixTest < Minitest::Test
     end
   end
 
+  def test_generated_file_from_package
+    Dir.mktmpdir do |w|
+      root = File.join(w, "repo")
+      FileUtils.mkdir_p(File.join(w, "pkg", "lib", "zz"))
+      File.write(File.join(w, "pkg", "lib", "zz", "scanner.rb"), "")
+      b = GemTypes::Batch.new([], base: "/tmp")
+      log = "LoadError:\n  cannot load such file -- #{root}/lib/zz/scanner"
+      fix = b.send(:next_fix, log, {}, "bundle exec rspec", [], root: root, pkg: File.join(w, "pkg"))
+      assert_equal "generated-from-package", fix[:name]
+      assert_includes fix[:pre], "cp "
+    end
+  end
+
+  def test_rake_task_requires_map_to_gems
+    b = GemTypes::Batch.new([], base: "/tmp")
+    fix = b.send(:next_fix, "cannot load such file -- standard/rake (LoadError)", {}, "bundle exec rake test", [], gemfile: "")
+    assert_equal "standard", fix[:gem]
+  end
+
   def test_mocha1_fix
     b = GemTypes::Batch.new([], base: "/tmp")
     fix = b.send(:next_fix, "spec_helper.rb:46: undefined method `prevent' for class Mocha::Configuration (NoMethodError)", {}, "x", [])
