@@ -105,6 +105,11 @@ module GemTypes
                             "bundle install failed (see run/install.log; edit env/Gemfile and rerun)")
 
       test_cmd = File.read(File.join(w, "test_cmd")).strip if File.exist?(File.join(w, "test_cmd"))
+      # W/test_cmd.override survives a rerun (prepare rewrites W/test_cmd):
+      # a suite only some files of which run here (redis-rb without IPv6,
+      # sentinel or cluster servers).
+      override = File.join(w, "test_cmd.override")
+      test_cmd = File.read(override).strip if File.exist?(override)
       return r unless step.("tests", test_cmd, "no test command guessed")
 
       r.test_cmd = test_cmd
@@ -268,6 +273,18 @@ module GemTypes
       if root && text.match?(/uninitialized constant \w+ \(NameError\)/) && !(files = gemspec_lib_requires(root)).empty?
         rubyopt = [env["RUBYOPT"], "-I#{File.join(root, 'lib')}", *files.map { "-r#{_1}" }].compact.join(" ")
         cands << { name: "gemspec_requires", env: { "RUBYOPT" => rubyopt } }
+      end
+      # The helper relies on Bundler.require to load the gem (its Gemfile
+      # has `gemspec`; env/Gemfile does not), so a file under lib/ runs
+      # before the gem's main file (sidekiq: "undefined method
+      # `configure_client' for module Sidekiq"). Require it up front.
+      if root && (mod = text[/undefined method [`'][\w?!=]+' for (?:module|class) ([A-Z]\w*)\b/, 1])
+        main = Dir[File.join(root, "lib", "*.rb")].map { File.basename(_1, ".rb") }
+                 .find { _1.delete("_-").casecmp?(mod) }
+        if main
+          rubyopt = [env["RUBYOPT"], "-I#{File.join(root, 'lib')}", "-r#{main}"].compact.join(" ")
+          cands << { name: "require-#{main}", env: { "RUBYOPT" => rubyopt } }
+        end
       end
       # minitest 6 removed the expectations on Object (obj.must_equal ...).
       cands << { name: "minitest5", gem: "minitest", req: "~> 5.0" } if text.match?(/undefined method [`'](must|wont)_\w+'/)

@@ -348,6 +348,11 @@ itself must validate with its dependencies.
 
 ## Test suites that do not run
 
+To give `gem-types run` a test command of your own, write it to
+W/test_cmd.override: a rerun rewrites W/test_cmd but keeps the override.
+Suites that need a Redis server get one started when redis-server is
+installed; files a package generates (Ragel scanners) are copied in.
+
 - RSpec 2 specs: `run` detects them and uses `libexec/rspec2_compat.rb`
   (stub!, any_number_of_times, and_return(), mock, expect_with :stdlib),
   saved as RUBYOPT in `gem-types.json` so every later command uses it. By
