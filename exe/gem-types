@@ -448,9 +448,13 @@ when "pr-body"
       out << block
       next
     end
+    # A line that starts a list item only counts in a block that starts
+    # with one: "272. What is left" wrapped into a paragraph is not a list.
+    item_re = /\A(?:[-*] |\d+\. |## )/
+    list = lines.first.match?(item_re)
     items = []
     lines.each do |l|
-      if l.match?(/\A(?:[-*] |\d+\. |## )/) || items.empty?
+      if (list && l.match?(item_re)) || items.empty?
         items << l.dup
       else
         items[-1] << " " << l.strip
