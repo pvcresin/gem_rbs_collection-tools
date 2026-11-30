@@ -61,7 +61,15 @@ module GemTypes
       step(out, "rubocop gems/#{gem}") { sh(wt, "bundle", "exec", "rubocop", "gems/#{gem}", quiet: true).last || "offenses" } or return false
       files = Dir[File.join(sigdir, "*.rbs")] + Dir[File.join(sigdir, "_test", "*.rbs")]
       step(out, "rbs parse") { sh(wt, "bundle", "exec", "rbs", "parse", *files, quiet: true).last || "parse error" } or return false
-      step(out, "gems/#{gem}/.rubocop.yml") { File.exist?(File.join(wt, "gems", gem, ".rubocop.yml")) || "missing" } or return false
+      # New gems get the template .rubocop.yml; a gem already in the
+      # collection without one keeps it that way (adding it would apply the
+      # strict RBS cops to the old version directories too).
+      older = Dir[File.join(wt, "gems", gem, "*")].select { File.directory?(_1) && _1 != sigdir && File.basename(_1).match?(/\A\d/) }
+      if older.empty? || File.exist?(File.join(wt, "gems", gem, ".rubocop.yml"))
+        step(out, "gems/#{gem}/.rubocop.yml") { File.exist?(File.join(wt, "gems", gem, ".rubocop.yml")) || "missing" } or return false
+      else
+        out.puts "skip  gems/#{gem}/.rubocop.yml (the gem's existing directories have none)"
+      end
       sh(wt, "git", "add", "gems/#{gem}")
       step(out, "strict_rubocop_config.rb") do
         sh(wt, "ruby", ".github/workflows/pr_bot/strict_rubocop_config.rb", quiet: true).last || "rejected"
