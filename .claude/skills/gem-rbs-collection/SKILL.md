@@ -469,6 +469,13 @@ a type in a return position (a response alias, an attribute) can break
 code that reads it, as rack's `response` headers widened to
 String | Array[String] broke rack-cors's _test; widen the inputs only.
 
+When improving an existing directory, keep the diff to what the evidence
+changes. Reviewers asked why rack's PR added comments that only restated
+the code and turned `AUTHORIZATION_KEYS: [String, String, String]` into
+`Array[String]`: keep right declarations as they are (literal-array
+constants stay tuples), add a comment only where a type would surprise a
+reader, and leave an existing .rubocop.yml alone.
+
 ## Updating an existing gem to a new version
 
 Prepare a workdir for the new version (`gem-types prepare <gem> <new>`,
