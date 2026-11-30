@@ -467,6 +467,13 @@ when "dependents"
       end
     end
   end.each(&:join)
+  # Parallel bin/test runs can trip over each other's collection installs
+  # (http_accept_language once failed only in parallel): rerun the
+  # failures one at a time before reporting them.
+  failed.select! do |d, _|
+    _, st = Bundler.with_unbundled_env { Open3.capture2e("bin/test", d, chdir: wt) }
+    !st.success?
+  end
   puts failed.empty? ? "all #{dirs.size} pass bin/test" : "FAILED (#{failed.size}):"
   failed.each { |d, errs| puts "  #{d}", *errs.map { "    #{_1.strip[0, 200]}" } }
   exit(failed.empty? ? 0 : 1)
