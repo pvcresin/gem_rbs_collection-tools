@@ -471,6 +471,9 @@ when "dependents"
   wt = File.dirname(gems_dir)
   gem = File.basename(File.dirname(sigdir))
   tops = Dir[File.join(sigdir, "*.rbs")].flat_map { File.read(_1, encoding: "UTF-8").scan(/^(?:class|module) ([A-Z]\w*)/).flatten }.uniq
+  # A reopened core class (nokogiri adds Object#Nokogiri) would match
+  # every directory: only the gem's own namespaces count.
+  tops.reject! { Object.const_defined?(_1, false) && Object.const_source_location(_1)&.empty? }
   abort "no top-level classes or modules in #{sigdir}" if tops.empty?
   re = /(?<![\w:])(?:::)?(?:#{tops.map { Regexp.escape(_1) }.join("|")})\b(?!-)/
   dirs = Dir[File.join(gems_dir, "*", "*")].select { File.directory?(_1) && File.basename(_1).match?(/\A\d/) }
