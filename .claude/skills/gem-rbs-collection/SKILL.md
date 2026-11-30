@@ -461,6 +461,14 @@ gem-rbs-steep workflow runs this pass for many gems; a branch that is
 already pushed gets the change with `ship --followup "<subject>"`, the
 updated message being the new PR body.
 
+When the gem is one other collection gems build on (rack is used by
+about 30: actionpack, rack-test, sinatra, puma, ...), run
+`gem-types dependents --sig gems/<gem>/<ver> --run` before shipping: it
+bin/tests every directory whose RBS names the gem's namespaces. Widening
+a type in a return position (a response alias, an attribute) can break
+code that reads it, as rack's `response` headers widened to
+String | Array[String] broke rack-cors's _test; widen the inputs only.
+
 ## Updating an existing gem to a new version
 
 Prepare a workdir for the new version (`gem-types prepare <gem> <new>`,

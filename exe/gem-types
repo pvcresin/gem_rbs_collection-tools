@@ -14,6 +14,7 @@
 #                       unless named in --sources; unchanged static sources are reused; GEM_TYPES_FRESH=1)
 #   gem-types draft     --workdir W [--existing path/to/foo.rbs]
 #   gem-types exists    --workdir W --sig path/to/foo.rbs
+#   gem-types dependents --sig DIR [--run]   (collection dirs that use these types; --run bin/tests them)
 #   gem-types steep     --workdir W --sig dir_or_file [--library json,uri]
 #   gem-types verify    --workdir W --sig path/to/foo.rbs   (exists + steep + test suite with type checks,
 #                       uncalled and too-wide declarations, PR text)
@@ -432,6 +433,43 @@ when "repair"
     exit GemTypes::Verify.sig_error(e)
   end
   exit(report[:skipped].empty? && report[:reported].empty? && report[:failed].empty? ? 0 : 1)
+when "dependents"
+  # Collection directories whose RBS names the gem's namespaces (rack is
+  # used by about 30): changing its types can break their _test. With
+  # --run, bin/test each of them in the worktree (in parallel).
+  run = !ARGV.delete("--run").nil?
+  i = ARGV.index("--sig") or abort "--sig DIR is required"
+  sig = File.expand_path(ARGV[i + 1] || abort("--sig DIR is required"))
+  sigdir = File.directory?(sig) ? sig : File.dirname(sig)
+  gems_dir = File.dirname(File.dirname(sigdir))
+  wt = File.dirname(gems_dir)
+  gem = File.basename(File.dirname(sigdir))
+  tops = Dir[File.join(sigdir, "*.rbs")].flat_map { File.read(_1, encoding: "UTF-8").scan(/^(?:class|module) ([A-Z]\w*)/).flatten }.uniq
+  abort "no top-level classes or modules in #{sigdir}" if tops.empty?
+  re = /(?<![\w:])(?:::)?(?:#{tops.map { Regexp.escape(_1) }.join("|")})\b(?!-)/
+  dirs = Dir[File.join(gems_dir, "*", "*")].select { File.directory?(_1) && File.basename(_1).match?(/\A\d/) }
+    .reject { File.basename(File.dirname(_1)) == gem }
+    .select { |d| Dir[File.join(d, "**", "*.{rbs,rb}")].any? { File.read(_1, encoding: "UTF-8").scrub.match?(re) } }
+    .map { _1.delete_prefix("#{wt}/") }.sort
+  puts "#{dirs.size} collection directories refer to #{tops.join(', ')}:"
+  dirs.each { puts "  #{_1}" }
+  exit 0 unless run
+
+  require "open3"
+  failed = []
+  queue = Queue.new
+  dirs.each { queue << _1 }
+  Array.new(6) do
+    Thread.new do
+      while (d = (queue.pop(true) rescue nil))
+        out, st = Bundler.with_unbundled_env { Open3.capture2e("bin/test", d, chdir: wt) }
+        failed << [d, out.lines.grep(/\[error\]/).first(3)] unless st.success?
+      end
+    end
+  end.each(&:join)
+  puts failed.empty? ? "all #{dirs.size} pass bin/test" : "FAILED (#{failed.size}):"
+  failed.each { |d, errs| puts "  #{d}", *errs.map { "    #{_1.strip[0, 200]}" } }
+  exit(failed.empty? ? 0 : 1)
 when "steep"
   opts = parse(ARGV)
   cfg = load_config(opts[:workdir], opts)
