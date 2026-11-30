@@ -521,6 +521,10 @@ directories may fail today's RuboCop once the gem gets a `.rubocop.yml`:
   by the permission classifier here. If the fix makes the PR body wrong,
   have the PR session replace that paragraph (send it as plain ASCII or
   base64, see below).
+- PR body: GitHub renders a PR body's 72-column wraps as line breaks.
+  Keep the commit message wrapped, and give the PR session
+  `gem-types pr-body --msg W/commit-message.txt` (paragraphs and list
+  items on one line) as the body.
 - Opening PRs: a cloud session holding the fork cannot open upstream PRs;
   start (or reuse) a session with ruby/gem_rbs_collection as its source and
   give it the branches, titles (commit subjects) and bodies. It will not

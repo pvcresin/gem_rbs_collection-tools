@@ -14,6 +14,7 @@
 #                       unless named in --sources; unchanged static sources are reused; GEM_TYPES_FRESH=1)
 #   gem-types draft     --workdir W [--existing path/to/foo.rbs]
 #   gem-types exists    --workdir W --sig path/to/foo.rbs
+#   gem-types pr-body   --msg FILE   (the PR description: the body with each paragraph on one line)
 #   gem-types dependents --sig DIR [--run]   (collection dirs that use these types; --run bin/tests them)
 #   gem-types steep     --workdir W --sig dir_or_file [--library json,uri]
 #   gem-types verify    --workdir W --sig path/to/foo.rbs   (exists + steep + test suite with type checks,
@@ -433,6 +434,31 @@ when "repair"
     exit GemTypes::Verify.sig_error(e)
   end
   exit(report[:skipped].empty? && report[:reported].empty? && report[:failed].empty? ? 0 : 1)
+when "pr-body"
+  # The PR description from a commit message file: the body (after the
+  # title line) with each paragraph and list item joined to one line,
+  # since GitHub shows a PR body's 72-column wraps as line breaks.
+  i = ARGV.index("--msg") or abort "--msg FILE is required"
+  text = File.read(ARGV[i + 1], encoding: "UTF-8")
+  body = text.lines.drop(1).join.sub(/\A\n+/, "")
+  out = []
+  body.split(/\n{2,}/).each do |block|
+    lines = block.split("\n")
+    if lines.any? { _1.start_with?("    ", "```") }
+      out << block
+      next
+    end
+    items = []
+    lines.each do |l|
+      if l.match?(/\A(?:[-*] |\d+\. |## )/) || items.empty?
+        items << l.dup
+      else
+        items[-1] << " " << l.strip
+      end
+    end
+    out << items.join("\n")
+  end
+  puts out.join("\n\n")
 when "dependents"
   # Collection directories whose RBS names the gem's namespaces (rack is
   # used by about 30): changing its types can break their _test. With
