@@ -493,10 +493,11 @@ when "dependents"
   queue = Queue.new
   dirs.each { queue << _1 }
   Array.new(6) do
+    # `dir`, not `d`: a top-level `d` (lint) would be shared by the threads.
     Thread.new do
-      while (d = (queue.pop(true) rescue nil))
-        out, st = Bundler.with_unbundled_env { Open3.capture2e("bin/test", d, chdir: wt) }
-        failed << [d, out.lines.grep(/\[error\]/).first(3)] unless st.success?
+      while (dir = (queue.pop(true) rescue nil))
+        out, st = Bundler.with_unbundled_env { Open3.capture2e("bin/test", dir, chdir: wt) }
+        failed << [dir, out.lines.grep(/\[error\]/).first(3)] unless st.success?
       end
     end
   end.each(&:join)
