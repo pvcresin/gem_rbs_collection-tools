@@ -64,7 +64,9 @@ module GemTypes
       # New gems get the template .rubocop.yml; a gem already in the
       # collection without one keeps it that way (adding it would apply the
       # strict RBS cops to the old version directories too).
-      older = Dir[File.join(wt, "gems", gem, "*")].select { File.directory?(_1) && _1 != sigdir && File.basename(_1).match?(/\A\d/) }
+      # An in-place update counts its own directory as existing.
+      older = Dir[File.join(wt, "gems", gem, "*")].select { File.directory?(_1) && File.basename(_1).match?(/\A\d/) }
+      older.select! { _1 != sigdir || !sh(wt, "git", "ls-files", "--", sigdir).first.strip.empty? }
       if older.empty? || File.exist?(File.join(wt, "gems", gem, ".rubocop.yml"))
         step(out, "gems/#{gem}/.rubocop.yml") { File.exist?(File.join(wt, "gems", gem, ".rubocop.yml")) || "missing" } or return false
       else
