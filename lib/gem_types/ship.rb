@@ -18,8 +18,9 @@ module GemTypes
     STRIP = %w[BUNDLE_GEMFILE GEM_HOME GEM_PATH RUBYOPT RUBYLIB BUNDLE_BIN_PATH].freeze
 
     # followup: the subject of a later commit on a branch that already has
-    # its "Add RBS for ..." commit (force pushes are refused here); msg is
-    # then the updated PR body, still msg-checked.
+    # its "Add RBS for ..." commit (force pushes are refused here), or a
+    # file holding that commit's full message; msg is then the updated PR
+    # body, still msg-checked.
     def run(workdir:, sig:, msg:, push: false, followup: nil, out: $stdout)
       sig = File.expand_path(sig)
       sigdir = File.directory?(sig) ? sig : File.dirname(sig)
@@ -77,8 +78,12 @@ module GemTypes
         sh(wt, "ruby", ".github/workflows/pr_bot/strict_rubocop_config.rb", quiet: true).last || "rejected"
       end or return false
       step(out, "commit") do
-        expected = followup || text
-        _, ok = followup ? sh(wt, "git", "commit", "-q", "-m", followup) : sh(wt, "git", "commit", "-q", "-F", File.expand_path(msg))
+        followup_file = followup && File.file?(followup) ? File.expand_path(followup) : nil
+        expected = followup_file ? File.read(followup_file, encoding: "UTF-8") : followup || text
+        _, ok = if followup_file then sh(wt, "git", "commit", "-q", "-F", followup_file)
+                elsif followup then sh(wt, "git", "commit", "-q", "-m", followup)
+                else sh(wt, "git", "commit", "-q", "-F", File.expand_path(msg))
+                end
         next "git commit failed" unless ok
 
         body = sh(wt, "git", "log", "-1", "--format=%B").first

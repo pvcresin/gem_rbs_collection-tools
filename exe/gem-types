@@ -26,7 +26,7 @@
 #   gem-types msg-check --workdir W --sig DIR --msg FILE   (the commit message: format, mangled characters,
 #                       method names not in the RBS, numbers that differ from the saved verify/live results)
 #   gem-types ship      --workdir W --sig DIR --msg FILE [--push]   (final checks, msg-check, commit, push)
-#                       [--followup SUBJECT]: a later commit on an already pushed branch (FILE = updated PR body).
+#                       [--followup SUBJECT|MSGFILE]: a later commit on an already pushed branch (FILE = updated PR body).
 #                       Needs W/evidence/verify.json passing (findings kept on purpose go in W/accepted.yml).
 #   gem-types lint      --workdir W --sig path/to/foo.rbs [--fix]   (static checks only: blocks, arity,
 #                       nil, literals, protocol methods, manifest, test style; seconds. --fix edits the
