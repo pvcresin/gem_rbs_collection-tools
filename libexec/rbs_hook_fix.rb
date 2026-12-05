@@ -279,7 +279,16 @@ if defined?(RBS::Test::Hook)
     bodiless = lambda do
       pending ||= tester.env.class_decls.keys.map { |t| t.to_s.delete_prefix("::") }.select { |n| target.(n) }
       pending.reject! do |n|
-        klass = (Object.const_get(n) rescue nil)
+        # Resolve without triggering autoloads: a pending autoload may
+        # require an optional dependency (i18n's KeyValue backend requires
+        # active_support/json) and must not be loaded by the checker.
+        klass = n.split("::").inject(Object) do |mod, seg|
+          break nil unless is_module.bind_call(mod, Module)
+          break nil if mod.autoload?(seg, false) || !mod.const_defined?(seg, false)
+          mod.const_get(seg, false)
+        rescue StandardError, ScriptError
+          break nil
+        end
         next false unless is_module.bind_call(klass, Module)
         next true if ended[klass]
 
